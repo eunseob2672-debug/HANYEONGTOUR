@@ -1,0 +1,2326 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>여수 한영대학교 3D 탐방 & 부수기</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Three.js & OrbitControls (r128) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Noto Sans KR', 'Inter', sans-serif;
+      background: linear-gradient(180deg, #b8dcf8 0%, #e0f0ff 100%);
+      touch-action: none;
+    }
+    #canvas-container { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; }
+
+    .floating-label {
+      position: fixed; top: 0; left: 0; z-index: 12; pointer-events: auto; cursor: pointer;
+      user-select: none; transition: opacity 0.2s ease, background-color 0.2s ease; will-change: transform;
+    }
+    .floating-label:hover { z-index: 18; }
+    .context-label {
+      position: fixed; top: 0; left: 0; z-index: 8; pointer-events: none;
+      user-select: none; transition: opacity 0.2s ease; will-change: transform;
+    }
+    .hp-overlay {
+      position: fixed; top: 0; left: 0; z-index: 15; pointer-events: none;
+      user-select: none; will-change: transform;
+    }
+    @keyframes comboPop {
+      0% { transform: scale(0.8); }
+      50% { transform: scale(1.22); }
+      100% { transform: scale(1); }
+    }
+    .combo-pop { animation: comboPop 0.22s ease-out; }
+    .custom-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 9999px; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="select-none">
+
+  <!-- 3D 캔버스 -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D 플로팅 라벨 & HP 바 -->
+  <div id="labels-container" class="pointer-events-none fixed inset-0 z-10 overflow-hidden"></div>
+  <div id="hp-container" class="pointer-events-none fixed inset-0 z-15 overflow-hidden"></div>
+
+  <!-- 상단 헤더 -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-2.5 sm:p-4 pointer-events-none">
+    <div class="max-w-6xl mx-auto flex flex-col gap-2">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <!-- 타이틀 -->
+        <div class="pointer-events-auto flex items-center gap-2 bg-white/90 backdrop-blur-md px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl shadow-lg border border-white/75">
+          <span class="flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-blue-900 text-white text-sm sm:text-base shadow-sm">🏫</span>
+          <div>
+            <h1 class="text-xs sm:text-base font-extrabold text-slate-800 leading-tight tracking-tight">여수 한영대 3D</h1>
+            <p class="text-[10px] sm:text-[11px] text-slate-500 font-medium hidden sm:block">캠퍼스 탐방 & 스트레스 해소 부수기</p>
+          </div>
+        </div>
+
+        <!-- 모드 전환 토글 -->
+        <div class="pointer-events-auto flex items-center bg-slate-900/80 backdrop-blur-md p-1 rounded-2xl shadow-lg border border-white/20">
+          <button id="mode-tour" type="button"
+            class="px-3 sm:px-4 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all bg-white text-blue-900 shadow-sm">
+            🏫 탐방 모드
+          </button>
+          <button id="mode-smash" type="button"
+            class="px-3 sm:px-4 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all text-white/80 hover:text-white">
+            💥 부수기 모드
+          </button>
+        </div>
+
+        <!-- 사운드 & 낮/노을 -->
+        <div class="pointer-events-auto flex items-center gap-1.5">
+          <button id="btn-sound" type="button" title="사운드 켜기/끄기"
+            class="hidden flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 bg-white/90 hover:bg-white active:scale-95 backdrop-blur-md rounded-2xl shadow-lg border border-white/75 text-base transition">
+            🔊
+          </button>
+          <button id="btn-theme" type="button"
+            class="flex items-center gap-1 bg-white/90 hover:bg-white active:scale-95 backdrop-blur-md px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl shadow-lg border border-white/75 text-xs sm:text-sm font-bold text-slate-700 transition">
+            <span id="theme-icon">☀️</span>
+            <span id="theme-text" class="hidden sm:inline">낮 모드</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 부수기 모드 HUD -->
+      <div id="smash-hud" class="hidden pointer-events-auto max-w-2xl mx-auto w-full bg-slate-900/85 backdrop-blur-xl text-white px-3.5 py-2.5 rounded-2xl shadow-xl border border-white/15 flex items-center justify-between gap-3">
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center justify-between text-[11px] sm:text-xs font-bold mb-1">
+            <span class="text-rose-300 flex items-center gap-1">🔥 캠퍼스 파괴율</span>
+            <span id="destruction-percent" class="text-white font-extrabold">0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-700/90 rounded-full overflow-hidden">
+            <div id="destruction-bar" class="h-full w-0 bg-gradient-to-r from-amber-400 via-orange-500 to-rose-600 transition-all duration-300 rounded-full"></div>
+          </div>
+        </div>
+        <div id="combo-box" class="flex-shrink-0 px-2.5 py-1 rounded-xl bg-white/10 border border-white/15 text-center min-w-[68px]">
+          <div class="text-[9px] text-amber-300 font-bold uppercase tracking-wider">COMBO</div>
+          <div id="combo-count" class="text-sm sm:text-base font-black text-amber-400 leading-none">0</div>
+        </div>
+        <button id="btn-restore" type="button"
+          class="flex-shrink-0 flex items-center gap-1 bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-white px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold shadow-md transition">
+          <span>🔄</span>
+          <span>학교 복구</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 하단 도크 1: 탐방 모드 빠른 이동 -->
+  <nav id="tour-nav" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 w-[95%] sm:w-auto max-w-3xl pointer-events-auto transition-all duration-300">
+    <div class="flex items-center justify-start sm:justify-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar bg-white/88 backdrop-blur-xl px-2.5 py-2 rounded-full shadow-xl border border-white/80" id="quick-nav"></div>
+  </nav>
+
+  <!-- 하단 도크 2: 부수기 모드 무기 선택 -->
+  <nav id="smash-nav" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-20 w-[95%] sm:w-auto max-w-2xl pointer-events-auto transition-all duration-300">
+    <div class="flex items-center justify-center gap-1.5 sm:gap-2.5 bg-slate-900/90 backdrop-blur-xl px-3 py-2 rounded-3xl shadow-2xl border border-white/15">
+      <button data-weapon="meteor" type="button"
+        class="weapon-btn flex flex-col sm:flex-row items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold transition-all active:scale-95 bg-gradient-to-r from-orange-500 to-rose-600 text-white shadow-lg ring-2 ring-amber-300">
+        <span class="text-base sm:text-lg">☄️</span>
+        <span>운석 낙하</span>
+      </button>
+      <button data-weapon="laser" type="button"
+        class="weapon-btn flex flex-col sm:flex-row items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold transition-all active:scale-95 bg-white/10 hover:bg-white/20 text-white/90">
+        <span class="text-base sm:text-lg">⚡</span>
+        <span>번개 강타</span>
+      </button>
+      <button data-weapon="bomb" type="button"
+        class="weapon-btn flex flex-col sm:flex-row items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold transition-all active:scale-95 bg-white/10 hover:bg-white/20 text-white/90">
+        <span class="text-base sm:text-lg">💣</span>
+        <span>폭탄 투하</span>
+      </button>
+      <button data-weapon="quake" type="button"
+        class="weapon-btn flex flex-col sm:flex-row items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold transition-all active:scale-95 bg-amber-500/95 hover:bg-amber-400 text-slate-950 shadow-md">
+        <span class="text-base sm:text-lg">🌪️</span>
+        <span>대지진</span>
+      </button>
+    </div>
+    <p class="text-center text-[11px] font-bold text-slate-800/85 bg-white/80 backdrop-blur-sm rounded-full px-3 py-0.5 mt-1.5 w-fit mx-auto shadow-sm">
+      건물·나무·가로등·바닥 어디든 클릭하면 부서지고 크랙이 생깁니다!
+    </p>
+  </nav>
+
+  <!-- 100% 완파 축하 오버레이 -->
+  <div id="victory-overlay" class="hidden fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 text-center border border-slate-100">
+      <div class="text-5xl mb-3">🎉</div>
+      <h2 class="text-xl sm:text-2xl font-black text-slate-900 mb-1.5">한영대 완전 정복!</h2>
+      <p class="text-sm text-slate-600 font-medium mb-5">스트레스 해소 완료! 캠퍼스 건물이 모두 무너졌습니다.</p>
+      <div class="flex flex-col gap-2">
+        <button id="btn-victory-restore" type="button"
+          class="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 active:scale-95 text-white font-extrabold text-sm shadow-lg transition">
+          🔄 다시 복구하기
+        </button>
+        <button id="btn-victory-close" type="button"
+          class="w-full py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition">
+          폐허 구경하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 탐방 모드 상세 정보 패널 -->
+  <aside id="info-panel"
+    class="fixed z-30 bottom-0 left-0 right-0 md:top-20 md:right-5 md:bottom-20 md:left-auto md:w-[400px]
+           bg-white/95 backdrop-blur-xl rounded-t-3xl md:rounded-3xl shadow-2xl border border-slate-200/80
+           flex flex-col max-h-[62vh] md:max-h-none
+           transform translate-y-full md:translate-y-0 md:translate-x-[120%] opacity-0 pointer-events-none
+           transition-all duration-300 ease-out">
+    <div class="md:hidden flex justify-center pt-2.5 pb-1">
+      <div class="w-10 h-1.5 rounded-full bg-slate-300"></div>
+    </div>
+    <div class="px-5 pt-3 pb-3.5 md:pt-5 border-b border-slate-100 flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap mb-1">
+          <span id="panel-badge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800">핵심 구역</span>
+          <span id="panel-walk" class="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500"></span>
+        </div>
+        <h2 id="panel-title" class="text-lg sm:text-xl font-extrabold text-slate-900 truncate">본관</h2>
+        <p id="panel-desc" class="text-xs sm:text-sm text-slate-600 mt-0.5 leading-snug"></p>
+      </div>
+      <button id="btn-close-panel" type="button" aria-label="닫기"
+        class="flex-shrink-0 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-95 flex items-center justify-center text-slate-500 font-bold transition">✕</button>
+    </div>
+    <div id="panel-landmarks" class="px-5 py-2.5 bg-blue-50/60 border-b border-slate-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
+    <div class="px-5 pt-3 pb-2 bg-slate-50/70 border-b border-slate-100">
+      <div id="floor-tabs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
+    </div>
+    <div id="floor-content" class="flex-1 overflow-y-auto custom-scroll px-5 py-4 space-y-4"></div>
+  </aside>
+
+  <script>
+    /**
+     * =========================================================================
+     * 여수 한영대학교 실제 층별 시설 정보 (CAMPUS_DATA)
+     * =========================================================================
+     */
+    const CAMPUS_DATA = {
+      main: {
+        id: 'main',
+        name: '본관',
+        shortName: '본관',
+        emoji: '🏛️',
+        badge: '캠퍼스 중심 · 1~5층',
+        badgeColor: 'bg-slate-800 text-white',
+        walkTime: '장군산길 로터리 진입 후 바로 앞',
+        summary: '한스빈, 디지털싱킹라운지, 행정 부서, 전공 강의실과 5층 도서관이 모여 있는 한영대학교의 중심 건물입니다.',
+        landmarks: ['☕ 한스빈', '💻 디지털싱킹라운지', '🏋️ 헬스장', '📚 5층 도서관'],
+        cameraPos: [-10, 18, -32],
+        lookAt: [-8, 5, -4],
+        labelPos: [-10, 15.5, -4],
+        ringPos: [-10, 0.25, -4],
+        floors: [
+          {
+            label: '1층',
+            facilities: ['한스빈', '디지털싱킹라운지', '보건실', '헬스장', '샤워실']
+          },
+          {
+            label: '2층',
+            facilities: ['교무처', '사무처', '산학처', '기획처', '입학처']
+          },
+          {
+            label: '3층',
+            facilities: ['사회융합관광경영학과 강의실', '학생상담혁신센터', '교수님 연구실']
+          },
+          {
+            label: '4층',
+            facilities: ['친환경건축인테리어 전공강의실', '사회복지전공 강의실', '사회융합관광경영전공 강의실', '식품영양학과 강의실']
+          },
+          {
+            label: '5층',
+            facilities: ['도서관']
+          }
+        ]
+      },
+      engineering: {
+        id: 'engineering',
+        name: '공학관',
+        shortName: '공학관',
+        emoji: '⚙️',
+        badge: '남동쪽 언덕 · 1~5층',
+        badgeColor: 'bg-purple-100 text-purple-900',
+        walkTime: '중앙 주차장에서 컬러 스탠드 계단 도보 1분',
+        summary: '구내식당과 폴리매스라운지, 화공·석유화학·이차전지·제철케미칼·식품영양 실습실 및 강의실이 있는 5층 건물입니다.',
+        landmarks: ['🍽️ 구내식당', '🤖 AI메이커스페이스실', '🔋 이차전지 실습실', '🌈 컬러 스탠드'],
+        cameraPos: [26, 20, -24],
+        lookAt: [26, 7.5, 4],
+        labelPos: [26, 19.5, 5],
+        ringPos: [26, 3.35, 5],
+        floors: [
+          {
+            label: '1층',
+            facilities: ['폴리매스라운지', '구내식당', '화학창의공작소', '플랜트창의공작소']
+          },
+          {
+            label: '2층',
+            facilities: ['에너지실습실', '교수연구실', '식품영양학과 실습실', '어린이사회복지급식관리지원센터']
+          },
+          {
+            label: '3층',
+            facilities: [
+              '화공플랜트산업전공 장치공무실습실',
+              '석유화학공정전공 화학공정실습실',
+              '이차전지 실습실',
+              '화공산업공학전공 실습실',
+              '제철케미칼전공 실습실',
+              '식품영양학과 바리스타 실습실',
+              '교수연구실'
+            ]
+          },
+          {
+            label: '4층',
+            facilities: ['제철케미칼전공 강의실', '교수연구실', 'AI메이커스페이스실']
+          },
+          {
+            label: '5층',
+            facilities: ['화공산업공학전공 강의실', '석유화학공정전공 강의실']
+          }
+        ]
+      },
+      health: {
+        id: 'health',
+        name: '보건관',
+        shortName: '보건관',
+        emoji: '🩺',
+        badge: '북동쪽 · 1~3층',
+        badgeColor: 'bg-teal-100 text-teal-900',
+        walkTime: '중앙 주차장 동쪽 끝에서 도보 1분',
+        summary: '1층 실습실, 2층 컴퓨터실 및 학년별 강의실, 3층 조교실·교수님실과 1~4학년 수업실이 있는 3층 건물입니다.',
+        landmarks: ['🩺 1층 실습실', '💻 2층 컴퓨터실', '👩‍🏫 3층 조교실·교수님실'],
+        cameraPos: [30, 18, -36],
+        lookAt: [48, 6, -16],
+        labelPos: [48, 15.5, -16],
+        ringPos: [48, 0.25, -16],
+        floors: [
+          {
+            label: '1층',
+            facilities: ['실습실']
+          },
+          {
+            label: '2층',
+            facilities: ['컴퓨터실', '2·3·4학년 강의실']
+          },
+          {
+            label: '3층',
+            facilities: ['2·3·4학년 강의실', '조교실', '교수님실', '1학년 수업실']
+          }
+        ]
+      },
+      parking: {
+        id: 'parking',
+        name: '중앙 주차장',
+        shortName: '주차장',
+        emoji: '🚌',
+        badge: '캠퍼스 중앙 광장',
+        badgeColor: 'bg-amber-100 text-amber-800',
+        walkTime: '본관·공학관·보건관 연결 중심',
+        summary: '본관 동쪽이자 공학관 바로 북쪽에 자리한 중앙 주차장입니다. 한영대 스쿨버스 승하차 구역과 목재 파고라 쉼터가 있습니다.',
+        landmarks: ['🚌 한영대 스쿨버스', '🅿️ 중앙 주차 구획', '🪵 목재 파고라 쉼터'],
+        cameraPos: [23, 24, -38],
+        lookAt: [23, 1, -11],
+        labelPos: [23, 6.2, -12],
+        ringPos: [23, 0.25, -12],
+        floors: [
+          {
+            label: '주차장',
+            facilities: ['한영대 스쿨버스 승하차 구역', '중앙 주차 구획', '목재 파고라 쉼터', '본관·공학관·보건관 연결 통로']
+          }
+        ]
+      }
+    };
+
+    const CONTEXT_LABELS = [
+      { text: '운동장', pos: [-46, 3.5, 4] },
+      { text: '봉헌관', pos: [-46, 8.5, -15] },
+      { text: 'CU', pos: [7.5, 7.2, -4] },
+      { text: '한영고', pos: [-10, 9.5, 16] }
+    ];
+
+    const CAMERA_PRESETS = {
+      all: { pos: [4, 48, -74], lookAt: [4, 1, -2] },
+      map: { pos: [2, 118, 0.5], lookAt: [2, 0, 0] }
+    };
+
+    /**
+     * =========================================================================
+     * Web Audio API 합성 사운드 엔진
+     * =========================================================================
+     */
+    const SoundFX = {
+      ctx: null,
+      muted: false,
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      },
+      playExplosion(intensity = 1.0) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(110 * intensity, now);
+        osc.frequency.exponentialRampToValueAtTime(24, now + 0.42);
+        gain.gain.setValueAtTime(0.3 * intensity, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.48);
+
+        const bufferSize = Math.floor(this.ctx.sampleRate * 0.42);
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(900, now);
+        filter.frequency.exponentialRampToValueAtTime(120, now + 0.42);
+        const nGain = this.ctx.createGain();
+        nGain.gain.setValueAtTime(0.32 * intensity, now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+        noise.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(this.ctx.destination);
+        noise.start(now);
+      },
+      playLaser() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(1150, now);
+        osc.frequency.exponentialRampToValueAtTime(140, now + 0.35);
+        gain.gain.setValueAtTime(0.24, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.4);
+      },
+      playQuake() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const bufferSize = Math.floor(this.ctx.sampleRate * 1.0);
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufferSize) * Math.PI);
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(140, now);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.45, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+      },
+      playPropBreak(isElectric = false) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = isElectric ? 'square' : 'triangle';
+        osc.frequency.setValueAtTime(isElectric ? 680 : 240, now);
+        osc.frequency.exponentialRampToValueAtTime(isElectric ? 110 : 55, now + 0.16);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.19);
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 전역 상태 변수
+     * =========================================================================
+     */
+    let isInitialized = false;
+    let scene, camera, renderer, controls;
+    let raycaster, pointer;
+    let ambientLight, hemiLight, dirLight;
+    let isSunset = false;
+    let currentMode = 'tour';
+    let currentWeapon = 'meteor';
+    let selectedId = null;
+
+    const tourZones = {};
+    const labelElements = {};
+    const contextLabelElements = [];
+    const streetLampBulbs = [];
+    let schoolBusGroup = null;
+    let selectionRing = null;
+    let attackAimRing = null;
+    const weaponRadii = { meteor: 7.0, laser: 4.8, bomb: 6.0 };
+
+    const destructibles = {};
+    const destructibleProps = [];
+    const groundCracks = [];
+    let groundCrackTexture = null;
+    const debrisParticles = [];
+    const smokeParticles = [];
+    const activeProjectiles = [];
+    const activeEffects = [];
+    let comboCount = 0;
+    let lastHitTime = 0;
+    let screenShakeIntensity = 0;
+    let victoryShown = false;
+
+    let isCameraAnimating = false;
+    const targetCamPos = new THREE.Vector3(...CAMERA_PRESETS.all.pos);
+    const targetLookAt = new THREE.Vector3(...CAMERA_PRESETS.all.lookAt);
+    let pointerDownPos = { x: 0, y: 0 };
+
+    const sharedBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const sharedSphereGeo = new THREE.SphereGeometry(1, 7, 7);
+
+    function createSignTexture(text, bgColor, textColor, width = 512, height = 128, fontSize = 56) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = textColor;
+      ctx.font = `800 ${fontSize}px "Noto Sans KR", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, width / 2, height / 2 + 2);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.encoding = THREE.sRGBEncoding;
+      return texture;
+    }
+
+    function createGroundCrackTexture() {
+      const size = 512;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const cx = size / 2;
+      const cy = size / 2;
+
+      const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, size * 0.42);
+      grad.addColorStop(0, 'rgba(15, 23, 42, 0.92)');
+      grad.addColorStop(0.28, 'rgba(30, 41, 59, 0.65)');
+      grad.addColorStop(0.6, 'rgba(51, 65, 85, 0.22)');
+      grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, size * 0.44, 0, Math.PI * 2);
+      ctx.fill();
+
+      const rays = 11;
+      for (let i = 0; i < rays; i++) {
+        let angle = (i / rays) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+        let x = cx, y = cy;
+        const segments = 5 + Math.floor(Math.random() * 4);
+        const maxDist = size * (0.32 + Math.random() * 0.16);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (let s = 1; s <= segments; s++) {
+          const r = (s / segments) * maxDist;
+          angle += (Math.random() - 0.5) * 0.42;
+          const nx = cx + Math.cos(angle) * r;
+          const ny = cy + Math.sin(angle) * r;
+          ctx.lineTo(nx, ny);
+          if (s >= 2 && Math.random() < 0.55) {
+            const bAngle = angle + (Math.random() < 0.5 ? 0.6 : -0.6);
+            const bLen = maxDist * 0.22;
+            ctx.moveTo(nx, ny);
+            ctx.lineTo(nx + Math.cos(bAngle) * bLen, ny + Math.sin(bAngle) * bLen);
+            ctx.moveTo(nx, ny);
+          }
+          x = nx; y = ny;
+        }
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.28)';
+        ctx.lineWidth = 6.5;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(10, 14, 22, 0.94)';
+        ctx.lineWidth = 3.6;
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function spawnGroundCrack(pos, scale = 6.0) {
+      if (!groundCrackTexture) groundCrackTexture = createGroundCrackTexture();
+      if (groundCracks.length >= 80) {
+        const oldest = groundCracks.shift();
+        scene.remove(oldest);
+        oldest.geometry.dispose();
+        oldest.material.dispose();
+      }
+      const mat = new THREE.MeshBasicMaterial({
+        map: groundCrackTexture,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4
+      });
+      const crack = new THREE.Mesh(new THREE.PlaneGeometry(scale, scale), mat);
+      crack.rotation.x = -Math.PI / 2;
+      crack.rotation.z = Math.random() * Math.PI * 2;
+      const surfaceY = pos.y > 2.8 && pos.y < 3.8 ? 3.33 : 0.24;
+      crack.position.set(pos.x, surfaceY, pos.z);
+      crack.renderOrder = 3;
+      scene.add(crack);
+      groundCracks.push(crack);
+    }
+
+    function registerDestructibleProp(obj, type, colors, centerPos) {
+      const propIndex = destructibleProps.length;
+      obj.traverse((child) => {
+        if (child.isMesh) child.userData.propIndex = propIndex;
+      });
+      destructibleProps.push({
+        index: propIndex,
+        group: obj,
+        type,
+        colors,
+        center: new THREE.Vector3(...centerPos),
+        destroyed: false
+      });
+    }
+
+    function destroyProp(prop) {
+      if (!prop || prop.destroyed) return;
+      prop.destroyed = true;
+      prop.group.visible = false;
+      const isLamp = prop.type === 'lamp';
+      const count = prop.type === 'aux' ? 18 : prop.type === 'tree' ? 9 : 7;
+      spawnDebris(prop.center.clone().add(new THREE.Vector3(0, 1.4, 0)), count, prop.colors);
+      if (isLamp) {
+        spawnDebris(prop.center.clone().add(new THREE.Vector3(0, 3.2, 0)), 8, [0xfef08a, 0xfacc15, 0xffffff]);
+      }
+      SoundFX.playPropBreak(isLamp);
+      bumpCombo();
+    }
+
+    function damagePropsInRadius(hitPoint, radius) {
+      destructibleProps.forEach((prop) => {
+        if (prop.destroyed) return;
+        if (Math.hypot(prop.center.x - hitPoint.x, prop.center.z - hitPoint.z) <= radius) {
+          destroyProp(prop);
+        }
+      });
+    }
+
+    function bumpCombo() {
+      const now = performance.now();
+      comboCount = now - lastHitTime < 2800 ? comboCount + 1 : 1;
+      lastHitTime = now;
+      const comboEl = document.getElementById('combo-count');
+      if (comboEl) comboEl.textContent = comboCount;
+      const comboBox = document.getElementById('combo-box');
+      if (comboBox) {
+        comboBox.classList.remove('combo-pop');
+        void comboBox.offsetWidth;
+        comboBox.classList.add('combo-pop');
+      }
+    }
+
+    /**
+     * 초기화
+     */
+    function init() {
+      if (isInitialized) return;
+      isInitialized = true;
+
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xcde5fc);
+      scene.fog = new THREE.Fog(0xcde5fc, 130, 290);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.5, 420);
+      camera.position.set(...CAMERA_PRESETS.all.pos);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.075;
+      controls.rotateSpeed = 0.72;
+      controls.zoomSpeed = 0.9;
+      controls.panSpeed = 0.7;
+      controls.minDistance = 16;
+      controls.maxDistance = 155;
+      controls.maxPolarAngle = Math.PI / 2.08;
+      controls.minPolarAngle = 0.02;
+      controls.target.set(...CAMERA_PRESETS.all.lookAt);
+      controls.addEventListener('start', () => { isCameraAnimating = false; });
+
+      setupLights();
+      buildTerrainAndMountains();
+      buildRoadNetwork();
+      buildWestCampusContext();
+      buildMainBuildingAndCU();
+      buildCentralParkingLot();
+      buildEngineeringAndBleachers();
+      buildHealthBuilding();
+      buildEastSouthContextBuildings();
+      buildPerimeterTreesAndLamps();
+      buildSelectionRing();
+
+      attackAimRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.84, 1.0, 40),
+        new THREE.MeshBasicMaterial({ color: 0xffb21a, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
+      );
+      attackAimRing.visible = false;
+      attackAimRing.renderOrder = 10;
+      scene.add(attackAimRing);
+
+      raycaster = new THREE.Raycaster();
+      pointer = new THREE.Vector2();
+      buildUI();
+      bindEvents();
+
+      controls.update();
+      renderer.render(scene, camera);
+      animate();
+    }
+
+    function setupLights() {
+      hemiLight = new THREE.HemisphereLight(0xffffff, 0x94a3b8, 0.78);
+      hemiLight.position.set(0, 70, 0);
+      scene.add(hemiLight);
+
+      ambientLight = new THREE.AmbientLight(0xffffff, 0.24);
+      scene.add(ambientLight);
+
+      dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+      dirLight.position.set(45, 75, -50);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      dirLight.shadow.camera.near = 10;
+      dirLight.shadow.camera.far = 220;
+      const d = 75;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      dirLight.shadow.bias = -0.0005;
+      scene.add(dirLight);
+    }
+
+    function registerTourZone(id, group) {
+      const meshes = [];
+      group.traverse((child) => {
+        if (child.isMesh) {
+          child.userData.tourId = id;
+          meshes.push(child);
+        }
+      });
+      tourZones[id] = { group, meshes };
+    }
+
+    function registerDestructible(id, name, group, maxHp, centerPos, hpLabelOffsetY = 12, countInProgress = true) {
+      const meshes = [];
+      const segmentParts = new Map();
+      const structureParts = new Map();
+
+      group.traverse((child) => {
+        if (child.isMesh) {
+          child.userData.smashId = id;
+          if (child.material && !Array.isArray(child.material)) {
+            child.material = child.material.clone();
+            child.userData.origColor = child.material.color.clone();
+          }
+          meshes.push(child);
+          if (child.userData.structureKey) {
+            const key = child.userData.structureKey;
+            child.userData.segmentKey = key;
+            if (!structureParts.has(key)) structureParts.set(key, []);
+            structureParts.get(key).push(child);
+          } else if (child.userData.segmentKey) {
+            if (!segmentParts.has(child.userData.segmentKey)) segmentParts.set(child.userData.segmentKey, []);
+            segmentParts.get(child.userData.segmentKey).push(child);
+          }
+        }
+      });
+
+      const segmentMaxHp = id === 'ground' ? 14 : 18;
+      const structureHpPerCell = 10;
+      const cells = new Map();
+
+      segmentParts.forEach((parts, key) => {
+        const center = new THREE.Vector3();
+        parts.forEach((p) => center.add(p.position));
+        center.multiplyScalar(1 / Math.max(1, parts.length));
+        cells.set(key, {
+          key,
+          parts,
+          structureParts: structureParts.get(key) || [],
+          center,
+          hp: segmentMaxHp,
+          maxHp: segmentMaxHp,
+          broken: false,
+          structureHp: structureHpPerCell,
+          structureBroken: false
+        });
+      });
+
+      if (cells.size > 0) {
+        maxHp = cells.size * segmentMaxHp;
+      }
+
+      const hpEl = document.createElement('div');
+      hpEl.className = 'hp-overlay hidden flex flex-col items-center';
+      hpEl.innerHTML = `
+        <div class="hp-badge hidden px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-black shadow-lg border border-rose-300">💥 붕괴</div>
+        <div class="hp-bar-wrap bg-slate-900/85 backdrop-blur-sm px-2 py-1 rounded-xl border border-white/20 shadow-lg flex flex-col items-center min-w-[76px]">
+          <span class="text-[10px] font-extrabold text-white leading-none mb-1">${name}</span>
+          <div class="w-16 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+            <div class="hp-fill h-full w-full bg-emerald-400 transition-all duration-150"></div>
+          </div>
+        </div>
+      `;
+      document.getElementById('hp-container').appendChild(hpEl);
+
+      destructibles[id] = {
+        id,
+        name,
+        group,
+        meshes,
+        hp: maxHp,
+        maxHp,
+        center: new THREE.Vector3(...centerPos),
+        hpLabelPos: new THREE.Vector3(centerPos[0], centerPos[1] + hpLabelOffsetY, centerPos[2]),
+        basePos: group.position.clone(),
+        baseRot: group.rotation.clone(),
+        destroyed: false,
+        hpEl,
+        cells,
+        segmentMaxHp,
+        structureHpPerCell,
+        countInProgress
+      };
+    }
+
+    /**
+     * 1. 캠퍼스 대지 & 장군산 능선
+     */
+    function buildTerrainAndMountains() {
+      const groundGroup = new THREE.Group();
+      const grassMat = new THREE.MeshStandardMaterial({ color: 0xa6d19a, roughness: 0.92 });
+      const groundTile = 8;
+      for (let col = 0; col < 17; col++) {
+        for (let row = 0; row < 9; row++) {
+          const tile = new THREE.Mesh(new THREE.BoxGeometry(groundTile - 0.03, 0.42, groundTile - 0.03), grassMat);
+          tile.position.set(-68 + col * groundTile + groundTile / 2, -0.22, -33 + row * groundTile + groundTile / 2);
+          tile.userData.segmentKey = `${col}:${row}:0`;
+          tile.receiveShadow = true;
+          groundGroup.add(tile);
+        }
+      }
+      scene.add(groundGroup);
+      registerDestructible('ground', '캠퍼스 바닥', groundGroup, 100, [0, 0, 3], 5, false);
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(138, 0.62, 74), new THREE.MeshStandardMaterial({ color: 0x64715f, roughness: 0.95 }));
+      base.position.set(0, -0.76, 3);
+      base.receiveShadow = true;
+      scene.add(base);
+
+      const mountainGroup = new THREE.Group();
+      const mColors = [0x5c8f78, 0x4b7c68, 0x6ba088, 0x3f6e5c];
+      const hills = [
+        { x: -30, z: 38, r: 18, h: 16, c: 0 },
+        { x: -4,  z: 40, r: 22, h: 20, c: 1 },
+        { x: 24,  z: 39, r: 24, h: 23, c: 2 },
+        { x: 50,  z: 34, r: 22, h: 21, c: 3 },
+        { x: 64,  z: 16, r: 18, h: 17, c: 1 },
+        { x: 66,  z: -6, r: 16, h: 14, c: 0 }
+      ];
+      hills.forEach((h, i) => {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(h.r, h.h, 7), new THREE.MeshStandardMaterial({ color: mColors[h.c], roughness: 0.95, flatShading: true }));
+        cone.position.set(h.x, h.h / 2 - 0.5, h.z);
+        cone.rotation.y = h.x * 0.15;
+        cone.userData.segmentKey = `${i}:0:0`;
+        cone.receiveShadow = true;
+        cone.castShadow = true;
+        mountainGroup.add(cone);
+      });
+      scene.add(mountainGroup);
+      registerDestructible('mountains', '장군산 능선', mountainGroup, 100, [24, 0, 38], 26, false);
+    }
+
+    /**
+     * 2. 도로망 및 입구 표지판
+     */
+    function buildRoadNetwork() {
+      const roadMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92 });
+      const lightRoadMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 });
+      const addRoad = (w, d, x, z, mat = roadMat, rotY = 0) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), mat);
+        m.position.set(x, 0.07, z);
+        m.rotation.y = rotY;
+        m.receiveShadow = true;
+        scene.add(m);
+      };
+
+      addRoad(92, 4.2, -10, -21, roadMat);
+      addRoad(4.2, 46, -60, 4, roadMat);
+      addRoad(10, 4.2, -56, -18.5, roadMat, 0.55);
+      addRoad(3.8, 44, -31, 3, lightRoadMat);
+      addRoad(66, 3.4, 5, -17.5, lightRoadMat);
+      addRoad(3.6, 30, 39.5, -3, lightRoadMat);
+      addRoad(72, 3.4, 4, 12.5, lightRoadMat);
+
+      const roundaboutRoad = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.6, 0.15, 24), roadMat);
+      roundaboutRoad.position.set(-32, 0.075, -19);
+      roundaboutRoad.receiveShadow = true;
+      scene.add(roundaboutRoad);
+
+      const roundaboutIsland = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.3, 20), new THREE.MeshStandardMaterial({ color: 0x86efac, roughness: 0.85 }));
+      roundaboutIsland.position.set(-32, 0.15, -19);
+      scene.add(roundaboutIsland);
+
+      // 파란색 "한영대학교" 표지판 (파괴 가능)
+      const signGroup = new THREE.Group();
+      signGroup.position.set(-28.5, 0, -23.5);
+      const signTex = createSignTexture('한영대학교', '#1d4ed8', '#ffffff', 512, 128, 72);
+      const signBoard = new THREE.Mesh(new THREE.BoxGeometry(5.4, 1.35, 0.22), new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.4 }));
+      signBoard.position.y = 2.0;
+      signBoard.castShadow = true;
+      signGroup.add(signBoard);
+      [-1.9, 1.9].forEach((px) => {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.8, 8), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
+        pole.position.set(px, 0.9, 0);
+        signGroup.add(pole);
+      });
+      scene.add(signGroup);
+      registerDestructibleProp(signGroup, 'sign', [0x1d4ed8, 0xffffff, 0x94a3b8], [-28.5, 1.2, -23.5]);
+    }
+
+    /**
+     * 3. 서쪽 캠퍼스 (운동장, 봉헌관, 테니스장)
+     */
+    function buildWestCampusContext() {
+      const field = new THREE.Mesh(new THREE.BoxGeometry(22, 0.12, 30), new THREE.MeshStandardMaterial({ color: 0xe6d5b8, roughness: 0.95 }));
+      field.position.set(-46, 0.06, 4);
+      field.receiveShadow = true;
+      scene.add(field);
+
+      const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const trackOuter = new THREE.Mesh(new THREE.BoxGeometry(18.5, 0.04, 26.5), lineMat);
+      trackOuter.position.set(-46, 0.13, 4);
+      scene.add(trackOuter);
+      const trackInner = new THREE.Mesh(new THREE.BoxGeometry(17.7, 0.05, 25.7), new THREE.MeshStandardMaterial({ color: 0xe6d5b8, roughness: 0.95 }));
+      trackInner.position.set(-46, 0.135, 4);
+      scene.add(trackInner);
+      const centerLine = new THREE.Mesh(new THREE.BoxGeometry(17.7, 0.055, 0.25), lineMat);
+      centerLine.position.set(-46, 0.14, 4);
+      scene.add(centerLine);
+
+      // 봉헌관 (HP 45)
+      const bongheonGroup = new THREE.Group();
+      const bongheon = new THREE.Mesh(new THREE.BoxGeometry(14, 6, 7), new THREE.MeshStandardMaterial({ color: 0xd8dee9, roughness: 0.8 }));
+      bongheon.position.set(-46, 3, -15);
+      bongheon.castShadow = true;
+      bongheon.receiveShadow = true;
+      bongheonGroup.add(bongheon);
+      const bongheonRoof = new THREE.Mesh(new THREE.BoxGeometry(14.3, 0.45, 7.3), new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.8 }));
+      bongheonRoof.position.set(-46, 6.2, -15);
+      bongheonGroup.add(bongheonRoof);
+      scene.add(bongheonGroup);
+      registerDestructible('bongheon', '봉헌관', bongheonGroup, 45, [-46, 0, -15], 8.5, true);
+
+      // 테니스장 & 네트 (파괴 가능)
+      const tennisBase = new THREE.Mesh(new THREE.BoxGeometry(10, 0.12, 12), new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.9 }));
+      tennisBase.position.set(-50, 0.06, 26);
+      scene.add(tennisBase);
+      [-2.7, 2.7].forEach((oz) => {
+        const court = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.05, 4.4), new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.85 }));
+        court.position.set(-50, 0.14, 26 + oz);
+        scene.add(court);
+        const net = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 4.4), lineMat);
+        net.position.set(-50, 0.38, 26 + oz);
+        scene.add(net);
+        registerDestructibleProp(net, 'net', [0xffffff, 0xcbd5e1, 0x4ade80], [-50, 0.4, 26 + oz]);
+      });
+    }
+
+    /**
+     * 4. 본관 & CU 편의점
+     */
+    function buildMainBuildingAndCU() {
+      const mainGroup = new THREE.Group();
+      const charcoalMat = new THREE.MeshStandardMaterial({ color: 0x59464a, roughness: 0.78 });
+      const lightWallMat = new THREE.MeshStandardMaterial({ color: 0x985458, roughness: 0.86 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0xa9c6d2, roughness: 0.2, metalness: 0.12 });
+      const darkGroundMat = new THREE.MeshStandardMaterial({ color: 0x2c3038, roughness: 0.8 });
+      const greenRoofMat = new THREE.MeshStandardMaterial({ color: 0x4f8c70, roughness: 0.88 });
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x343a43, roughness: 0.42, metalness: 0.68 });
+
+      const cols = 8, rows = 5, layers = 2;
+      const cellW = 30 / cols, cellH = 11 / rows, cellD = 7.5 / layers;
+      const cX = (c) => -25 + c * cellW + cellW / 2;
+      const cY = (r) => r * cellH + cellH / 2;
+      const cZ = (l) => -7.75 + l * cellD + cellD / 2;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          for (let l = 0; l < layers; l++) {
+            const key = `${c}:${r}:${l}`;
+            const mat = r === 0 ? darkGroundMat : (c === 0 || c === cols - 1) ? charcoalMat : lightWallMat;
+            const block = new THREE.Mesh(new THREE.BoxGeometry(cellW - 0.04, cellH - 0.04, cellD - 0.04), mat);
+            block.position.set(cX(c), cY(r), cZ(l));
+            block.userData.segmentKey = key;
+            block.castShadow = true;
+            block.receiveShadow = true;
+            mainGroup.add(block);
+
+            if (r === rows - 1) {
+              const roof = new THREE.Mesh(new THREE.BoxGeometry(cellW, 0.25, cellD), greenRoofMat);
+              roof.position.set(cX(c), 11.15, cZ(l));
+              roof.userData.segmentKey = key;
+              mainGroup.add(roof);
+            }
+          }
+          if (r >= 1) {
+            const win = new THREE.Mesh(new THREE.BoxGeometry(cellW - 0.4, 1.05, 0.16), glassMat);
+            win.position.set(cX(c), cY(r), -7.82);
+            win.userData.segmentKey = `${c}:${r}:0`;
+            mainGroup.add(win);
+          }
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, cellH - 0.1, 0.18), steelMat);
+          post.position.set(cX(c), cY(r), -7.92);
+          post.userData.structureKey = `${c}:${r}:0`;
+          mainGroup.add(post);
+        }
+      }
+
+      // 1층 한스빈 간판
+      const hansSignTex = createSignTexture('한스빈 (HAN\'S BEAN)', '#1e3a8a', '#ffffff', 512, 96, 44);
+      const hansSign = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.78, 0.18), new THREE.MeshStandardMaterial({ map: hansSignTex, roughness: 0.35 }));
+      hansSign.position.set(-10, 2.35, -7.88);
+      hansSign.userData.segmentKey = '4:0:0';
+      mainGroup.add(hansSign);
+
+      scene.add(mainGroup);
+      registerTourZone('main', mainGroup);
+      registerDestructible('main', '본관', mainGroup, 100, [-10, 0, -4], 14, true);
+
+      // CU 편의점 (HP 35)
+      const cuGroup = new THREE.Group();
+      const cuBody = new THREE.Mesh(new THREE.BoxGeometry(4.5, 4.5, 5.5), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 }));
+      cuBody.position.set(7.5, 2.25, -4);
+      cuBody.castShadow = true;
+      cuGroup.add(cuBody);
+      const cuPurple = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.85, 5.65), new THREE.MeshStandardMaterial({ color: 0x6d28d9, roughness: 0.45 }));
+      cuPurple.position.set(7.5, 4.15, -4);
+      cuGroup.add(cuPurple);
+      const cuTex = createSignTexture('CU', '#6d28d9', '#a3e635', 256, 128, 76);
+      const cuSign = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.8, 0.15), new THREE.MeshStandardMaterial({ map: cuTex, roughness: 0.35 }));
+      cuSign.position.set(7.5, 4.15, -6.85);
+      cuGroup.add(cuSign);
+      scene.add(cuGroup);
+      registerDestructible('cu', 'CU 편의점', cuGroup, 35, [7.5, 0, -4], 6.5, true);
+
+      const courtyard = new THREE.Mesh(new THREE.BoxGeometry(30, 0.14, 7.2), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92 }));
+      courtyard.position.set(-10, 0.07, -12);
+      courtyard.receiveShadow = true;
+      scene.add(courtyard);
+    }
+
+    /**
+     * 5. 중앙 주차장 & 스쿨버스
+     */
+    function buildCentralParkingLot() {
+      const parkGroup = new THREE.Group();
+      const asphalt = new THREE.Mesh(new THREE.BoxGeometry(28, 0.16, 12), new THREE.MeshStandardMaterial({ color: 0x3b4252, roughness: 0.92 }));
+      asphalt.position.set(23, 0.08, -12);
+      asphalt.receiveShadow = true;
+      parkGroup.add(asphalt);
+
+      const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      for (let i = 0; i <= 10; i++) {
+        const x = 11.5 + i * 2.3;
+        const l1 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.03, 3.2), lineMat);
+        l1.position.set(x, 0.17, -14.8);
+        parkGroup.add(l1);
+        const l2 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.03, 3.2), lineMat);
+        l2.position.set(x, 0.17, -9.2);
+        parkGroup.add(l2);
+      }
+
+      const pergola = createWoodenPergola();
+      pergola.position.set(16.5, 0.16, -18.8);
+      parkGroup.add(pergola);
+      registerDestructibleProp(pergola, 'pergola', [0x78350f, 0x92400e, 0xb45309], [16.5, 1.2, -18.8]);
+
+      scene.add(parkGroup);
+      registerTourZone('parking', parkGroup);
+
+      // 주차 차량들 (HP 40)
+      const carsGroup = new THREE.Group();
+      const carPalette = [0xf8fafc, 0x1e293b, 0x94a3b8, 0x3b82f6, 0x475569, 0xa3e635, 0xf1f5f9, 0xef4444];
+      const carSlots = [
+        { x: 12.6, z: -14.8, rot: 0 }, { x: 14.9, z: -14.8, rot: 0 },
+        { x: 19.5, z: -14.8, rot: 0 }, { x: 21.8, z: -14.8, rot: 0 },
+        { x: 26.4, z: -14.8, rot: 0 }, { x: 31.0, z: -14.8, rot: 0 },
+        { x: 12.6, z: -9.2, rot: Math.PI }, { x: 17.2, z: -9.2, rot: Math.PI },
+        { x: 24.1, z: -9.2, rot: Math.PI }, { x: 28.7, z: -9.2, rot: Math.PI }
+      ];
+      carSlots.forEach((s, idx) => {
+        const car = createMiniCar(carPalette[idx % carPalette.length]);
+        car.position.set(s.x, 0.18, s.z);
+        car.rotation.y = s.rot;
+        carsGroup.add(car);
+      });
+      scene.add(carsGroup);
+      registerDestructible('cars', '주차장 차량들', carsGroup, 40, [23, 0, -12], 4.5, true);
+
+      // 스쿨버스 (HP 35)
+      schoolBusGroup = createWhiteUniversityBus();
+      schoolBusGroup.position.set(28.5, 0.18, -17.2);
+      scene.add(schoolBusGroup);
+      registerDestructible('bus', '한영대 스쿨버스', schoolBusGroup, 35, [28.5, 0.18, -17.2], 4.2, true);
+    }
+
+    /**
+     * 6. 공학관 & 컬러 야외 스탠드
+     */
+    function buildEngineeringAndBleachers() {
+      const baseGroup = new THREE.Group();
+      const terrace = new THREE.Mesh(new THREE.BoxGeometry(30, 3.2, 12.5), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 }));
+      terrace.position.set(26, 1.6, 5.2);
+      terrace.receiveShadow = true;
+      baseGroup.add(terrace);
+
+      const buildTieredStands = (xStart, xEnd, colorHex, steps = 6) => {
+        const width = xEnd - xStart;
+        const xCenter = (xStart + xEnd) / 2;
+        const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.72 });
+        const stepDepth = 3.5 / steps;
+        const stepHeight = 3.2 / steps;
+        for (let s = 0; s < steps; s++) {
+          const h = (s + 1) * stepHeight;
+          const zPos = -2.5 + s * stepDepth + stepDepth / 2;
+          const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(width, h, stepDepth), mat);
+          stepMesh.position.set(xCenter, h / 2, zPos);
+          stepMesh.castShadow = true;
+          stepMesh.receiveShadow = true;
+          baseGroup.add(stepMesh);
+        }
+      };
+
+      buildTieredStands(13, 20, 0x7e57c2, 6);
+      buildTieredStands(20, 22, 0x047857, 8);
+
+      const stageMat = new THREE.MeshStandardMaterial({ color: 0x2541e8, roughness: 0.65 });
+      const stageBase = new THREE.Mesh(new THREE.BoxGeometry(5.0, 2.0, 3.6), stageMat);
+      stageBase.position.set(24.5, 1.0, -0.8);
+      baseGroup.add(stageBase);
+      const stageTop = new THREE.Mesh(new THREE.BoxGeometry(5.0, 1.2, 1.6), stageMat);
+      stageTop.position.set(24.5, 2.6, 0.2);
+      baseGroup.add(stageTop);
+
+      // 무대 난간 (파괴 가능)
+      const railMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.28 });
+      const railingGroup = new THREE.Group();
+      const frontRail = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.08, 0.08), railMat);
+      frontRail.position.set(24.5, 2.55, -2.55);
+      railingGroup.add(frontRail);
+      [22.2, 23.3, 24.5, 25.7, 26.8].forEach((rx) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.65, 0.07), railMat);
+        post.position.set(rx, 2.25, -2.55);
+        railingGroup.add(post);
+      });
+      baseGroup.add(railingGroup);
+      registerDestructibleProp(railingGroup, 'railing', [0xe2e8f0, 0x94a3b8, 0x64748b], [24.5, 2.3, -2.55]);
+
+      buildTieredStands(27, 29, 0x047857, 8);
+      buildTieredStands(29, 35, 0x059669, 6);
+      buildTieredStands(35, 40, 0xd97706, 6);
+      scene.add(baseGroup);
+
+      // 공학관 본체
+      const engGroup = new THREE.Group();
+      const engBaseY = 3.2;
+      const mauveMat = new THREE.MeshStandardMaterial({ color: 0x59464a, roughness: 0.82 });
+      const lightWallMat = new THREE.MeshStandardMaterial({ color: 0x985458, roughness: 0.86 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x93c5fd, roughness: 0.22, metalness: 0.15 });
+      const engRoofMat = new THREE.MeshStandardMaterial({ color: 0x4f8c70, roughness: 0.88 });
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x343a43, roughness: 0.42, metalness: 0.68 });
+
+      const cols = 7, rows = 5, layers = 2;
+      const cellW = 26 / cols, cellH = 11.2 / rows, cellD = 7.5 / layers;
+      const eX = (c) => 13 + c * cellW + cellW / 2;
+      const eY = (r) => engBaseY + r * cellH + cellH / 2;
+      const eZ = (l) => 5 - 3.75 + l * cellD + cellD / 2;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          for (let l = 0; l < layers; l++) {
+            const key = `${c}:${r}:${l}`;
+            const block = new THREE.Mesh(new THREE.BoxGeometry(cellW - 0.04, cellH - 0.04, cellD - 0.04), c === 0 ? mauveMat : lightWallMat);
+            block.position.set(eX(c), eY(r), eZ(l));
+            block.userData.segmentKey = key;
+            block.castShadow = true;
+            block.receiveShadow = true;
+            engGroup.add(block);
+            if (r === rows - 1) {
+              const roof = new THREE.Mesh(new THREE.BoxGeometry(cellW, 0.25, cellD), engRoofMat);
+              roof.position.set(eX(c), engBaseY + 11.35, eZ(l));
+              roof.userData.segmentKey = key;
+              engGroup.add(roof);
+            }
+          }
+          if (r >= 1) {
+            const win = new THREE.Mesh(new THREE.BoxGeometry(cellW - 0.45, 1.05, 0.16), glassMat);
+            win.position.set(eX(c), eY(r), 1.18);
+            win.userData.segmentKey = `${c}:${r}:0`;
+            engGroup.add(win);
+          }
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.15, cellH - 0.1, 0.18), steelMat);
+          post.position.set(eX(c), eY(r), 1.05);
+          post.userData.structureKey = `${c}:${r}:0`;
+          engGroup.add(post);
+        }
+      }
+
+      const engSignTex = createSignTexture('공  학  관', '#94a3b8', '#f8fafc', 384, 96, 52);
+      const engSign = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.72, 0.14), new THREE.MeshStandardMaterial({ map: engSignTex, roughness: 0.5 }));
+      engSign.position.set(25.5, engBaseY + 2.25, 0.9);
+      engSign.userData.segmentKey = '3:0:0';
+      engGroup.add(engSign);
+
+      scene.add(engGroup);
+      registerTourZone('engineering', engGroup);
+      registerDestructible('engineering', '공학관', engGroup, 100, [26, 3.2, 5], 15, true);
+    }
+
+    /**
+     * 7. 보건관 (북동쪽 코너)
+     */
+    function buildHealthBuilding() {
+      const group = new THREE.Group();
+      group.position.set(48, 0, -16);
+      group.rotation.y = 0.08;
+
+      const tileWallMat = new THREE.MeshStandardMaterial({ color: 0xdbe0e6, roughness: 0.72 });
+      const terracottaMat = new THREE.MeshStandardMaterial({ color: 0x9a4a38, roughness: 0.8 });
+      const blueGlassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.18, metalness: 0.25 });
+      const windowMat = new THREE.MeshStandardMaterial({ color: 0x93c5fd, roughness: 0.22 });
+
+      const cols = 4, rows = 3, layers = 2;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          for (let l = 0; l < layers; l++) {
+            const block = new THREE.Mesh(new THREE.BoxGeometry(3.96, 3.3, 3.7), tileWallMat);
+            block.position.set(-6 + c * 4 + 2, r * 3.35 + 1.68, -3.75 + l * 3.75 + 1.88);
+            block.userData.segmentKey = `${c}:${r}:${l}`;
+            block.castShadow = true;
+            block.receiveShadow = true;
+            group.add(block);
+          }
+        }
+      }
+
+      const brickTower = new THREE.Mesh(new THREE.BoxGeometry(3.6, 10.6, 3.2), terracottaMat);
+      brickTower.position.set(-6.4, 5.3, 1.2);
+      brickTower.userData.segmentKey = '0:1:1';
+      brickTower.castShadow = true;
+      group.add(brickTower);
+
+      const cornerGlass = new THREE.Mesh(new THREE.BoxGeometry(1.9, 8.6, 1.9), blueGlassMat);
+      cornerGlass.position.set(-7.15, 5.1, -2.95);
+      cornerGlass.userData.segmentKey = '0:1:0';
+      group.add(cornerGlass);
+
+      for (let floor = 1; floor <= 3; floor++) {
+        const y = floor * 3.1 - 1.2;
+        const wf = new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.0, 0.16), windowMat);
+        wf.position.set(1.5, y, 3.8);
+        wf.userData.segmentKey = `2:${Math.min(2, floor - 1)}:1`;
+        group.add(wf);
+      }
+
+      const ramp = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.45, 5.2), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8 }));
+      ramp.position.set(-9.2, 0.25, -1.5);
+      ramp.rotation.z = 0.08;
+      ramp.userData.segmentKey = '0:0:0';
+      group.add(ramp);
+
+      scene.add(group);
+      registerTourZone('health', group);
+      registerDestructible('health', '보건관', group, 100, [48, 0, -16], 14, true);
+    }
+
+    /**
+     * 8. 동/남쪽 보조 건물 & 한영고등학교
+     */
+    function buildEastSouthContextBuildings() {
+      const mutedMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, roughness: 0.85 });
+      const mutedRoof = new THREE.MeshStandardMaterial({ color: 0xb6c2cf, roughness: 0.85 });
+
+      const diagBldg = new THREE.Mesh(new THREE.BoxGeometry(14, 6, 6), mutedMat);
+      diagBldg.position.set(49, 3, -1);
+      diagBldg.rotation.y = 0.55;
+      diagBldg.castShadow = true;
+      scene.add(diagBldg);
+      registerDestructibleProp(diagBldg, 'aux', [0xdbe2ea, 0x94a3b8, 0x64748b], [49, 3, -1]);
+
+      const midSub = new THREE.Mesh(new THREE.BoxGeometry(22, 5.5, 5.2), mutedMat);
+      midSub.position.set(-10, 2.75, 6);
+      midSub.castShadow = true;
+      scene.add(midSub);
+      registerDestructibleProp(midSub, 'aux', [0xdbe2ea, 0x94a3b8, 0x64748b], [-10, 2.75, 6]);
+
+      // 한영고등학교 (HP 50)
+      const hsGroup = new THREE.Group();
+      const hsBody = new THREE.Mesh(new THREE.BoxGeometry(32, 7.2, 6.2), mutedMat);
+      hsBody.position.set(-10, 3.6, 16);
+      hsBody.castShadow = true;
+      hsGroup.add(hsBody);
+      const hsRoof = new THREE.Mesh(new THREE.BoxGeometry(32.3, 0.45, 6.5), mutedRoof);
+      hsRoof.position.set(-10, 7.4, 16);
+      hsGroup.add(hsRoof);
+      scene.add(hsGroup);
+      registerDestructible('highschool', '한영고등학교', hsGroup, 50, [-10, 0, 16], 10, true);
+    }
+
+    /**
+     * 9. 주변 나무 & 가로등 (전부 파괴 가능)
+     */
+    function buildPerimeterTreesAndLamps() {
+      const treeCoords = [
+        [-22, -24.5], [-10, -24.5], [4, -24.5], [16, -24.5], [32, -24.5],
+        [44, -23.5], [56, -22], [58, -10], [56, 10],
+        [-36, -15], [-36, -5], [-36, 10], [-36, 20],
+        [-58, -10], [-58, 14], [10, 18], [26, 18], [38, 16]
+      ];
+      treeCoords.forEach(([x, z], idx) => {
+        const scale = 0.95 + (idx % 3) * 0.25;
+        const isPine = idx % 3 === 0;
+        const tree = isPine ? createPineTree(x, 0, z, scale) : createDeciduousTree(x, 0, z, scale);
+        scene.add(tree);
+        registerDestructibleProp(tree, 'tree', isPine ? [0x166534, 0x15803d, 0x5c3a21] : [0x5c9624, 0x65a30d, 0x78350f], [x, 1.5, z]);
+      });
+
+      for (let i = 0; i < 32; i++) {
+        const x = -64 + Math.random() * 126;
+        const z = 27 + Math.random() * 13;
+        const y = 1.5 + Math.random() * 5.0;
+        const scale = 0.9 + Math.random() * 0.8;
+        const isPine = i % 3 === 0;
+        const tree = isPine ? createPineTree(x, y, z, scale) : createDeciduousTree(x, y, z, scale);
+        scene.add(tree);
+        registerDestructibleProp(tree, 'tree', isPine ? [0x166534, 0x15803d, 0x5c3a21] : [0x5c9624, 0x65a30d, 0x78350f], [x, y + 1.5, z]);
+      }
+
+      [[-22, -16], [-10, -16], [4, -16], [14, -16], [28, -16], [38, -10], [16, -5], [32, -5]].forEach(([x, z]) => {
+        const lamp = createStreetLamp(x, z);
+        scene.add(lamp);
+        registerDestructibleProp(lamp, 'lamp', [0x334155, 0x64748b, 0xfef08a], [x, 1.8, z]);
+      });
+    }
+
+    function createMiniCar(colorHex) {
+      const car = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.55, 2.25), new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.4 }));
+      body.position.y = 0.4;
+      body.castShadow = true;
+      car.add(body);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.42, 1.2), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25 }));
+      cabin.position.set(0, 0.84, -0.06);
+      car.add(cabin);
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+      [[-0.62, 0.62], [0.62, 0.62], [-0.62, -0.62], [0.62, -0.62]].forEach(([wx, wz]) => {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.15, 10), wheelMat);
+        w.rotation.z = Math.PI / 2;
+        w.position.set(wx, 0.21, wz);
+        car.add(w);
+      });
+      return car;
+    }
+
+    function createWhiteUniversityBus() {
+      const bus = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(6.2, 1.8, 2.1), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 }));
+      body.position.y = 1.15;
+      body.castShadow = true;
+      bus.add(body);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(6.26, 0.25, 2.14), new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.5 }));
+      stripe.position.y = 0.85;
+      bus.add(stripe);
+      const sideWin = new THREE.Mesh(new THREE.BoxGeometry(5.3, 0.6, 2.16), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.2 }));
+      sideWin.position.y = 1.48;
+      bus.add(sideWin);
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+      [[-1.9, 1.02], [1.9, 1.02], [-1.9, -1.02], [1.9, -1.02]].forEach(([wx, wz]) => {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.22, 12), wheelMat);
+        w.rotation.x = Math.PI / 2;
+        w.position.set(wx, 0.36, wz);
+        bus.add(w);
+      });
+      return bus;
+    }
+
+    function createWoodenPergola() {
+      const g = new THREE.Group();
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
+      [[-2.0, -0.9], [2.0, -0.9], [-2.0, 0.9], [2.0, 0.9]].forEach(([px, pz]) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.2, 0.2), woodMat);
+        post.position.set(px, 1.1, pz);
+        g.add(post);
+      });
+      for (let x = -2.0; x <= 2.0; x += 0.5) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 2.3), woodMat);
+        slat.position.set(x, 2.3, 0);
+        g.add(slat);
+      }
+      return g;
+    }
+
+    function createDeciduousTree(x, y, z, scale = 1) {
+      const tree = new THREE.Group();
+      tree.position.set(x, y, z);
+      tree.scale.setScalar(scale);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.28, 1.8, 7), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 }));
+      trunk.position.y = 0.9;
+      tree.add(trunk);
+      const leaves = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 0), new THREE.MeshStandardMaterial({ color: 0x5c9624, roughness: 0.85, flatShading: true }));
+      leaves.position.y = 2.6;
+      leaves.castShadow = true;
+      tree.add(leaves);
+      return tree;
+    }
+
+    function createPineTree(x, y, z, scale = 1) {
+      const tree = new THREE.Group();
+      tree.position.set(x, y, z);
+      tree.scale.setScalar(scale);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 1.4, 7), new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 }));
+      trunk.position.y = 0.7;
+      tree.add(trunk);
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85, flatShading: true });
+      const cone1 = new THREE.Mesh(new THREE.ConeGeometry(1.25, 2.2, 7), leafMat);
+      cone1.position.y = 2.2;
+      cone1.castShadow = true;
+      tree.add(cone1);
+      const cone2 = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1.7, 7), leafMat);
+      cone2.position.y = 3.4;
+      cone2.castShadow = true;
+      tree.add(cone2);
+      return tree;
+    }
+
+    function createStreetLamp(x, z) {
+      const lamp = new THREE.Group();
+      lamp.position.set(x, 0, z);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 3.6, 8), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 }));
+      pole.position.y = 1.8;
+      lamp.add(pole);
+      const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfef08a, emissiveIntensity: 0.15 });
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), bulbMat);
+      bulb.position.y = 3.65;
+      lamp.add(bulb);
+      streetLampBulbs.push(bulbMat);
+      return lamp;
+    }
+
+    function buildSelectionRing() {
+      selectionRing = new THREE.Mesh(
+        new THREE.RingGeometry(9.2, 10.2, 44),
+        new THREE.MeshBasicMaterial({ color: 0x2563eb, side: THREE.DoubleSide, transparent: true, opacity: 0.5 })
+      );
+      selectionRing.rotation.x = -Math.PI / 2;
+      selectionRing.visible = false;
+      scene.add(selectionRing);
+    }
+
+    /**
+     * =========================================================================
+     * 부수기 모드 무기 & 파괴 물리
+     * =========================================================================
+     */
+    function triggerWeaponOnTarget(targetId, hitPoint, directProp = null) {
+      const target = targetId ? destructibles[targetId] : null;
+      if (currentWeapon === 'meteor') launchMeteor(target, hitPoint, directProp);
+      else if (currentWeapon === 'laser') fireOrbitalLaser(target, hitPoint, directProp);
+      else if (currentWeapon === 'bomb') dropBomb(target, hitPoint, directProp);
+      else if (currentWeapon === 'quake') triggerEarthquake();
+    }
+
+    function launchMeteor(target, hitPoint, directProp) {
+      const meteorGroup = new THREE.Group();
+      const core = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(2.1, 0),
+        new THREE.MeshStandardMaterial({ color: 0xff4500, emissive: 0xff6a00, emissiveIntensity: 1.8, roughness: 0.6 })
+      );
+      meteorGroup.add(core);
+      const startPos = new THREE.Vector3(hitPoint.x - 24, hitPoint.y + 48, hitPoint.z - 18);
+      meteorGroup.position.copy(startPos);
+      scene.add(meteorGroup);
+
+      activeProjectiles.push({
+        mesh: meteorGroup,
+        start: startPos,
+        end: hitPoint.clone(),
+        progress: 0,
+        speed: 3.2,
+        onImpact: () => {
+          SoundFX.playExplosion(1.25);
+          screenShakeIntensity = Math.max(screenShakeIntensity, 1.35);
+          spawnShockwave(hitPoint, 0xff5500, 19);
+          spawnDebris(hitPoint, 24, [0x475569, 0xff6a00, 0xfbbf24, 0x1e293b]);
+          if (hitPoint.y <= 3.8 || !target || target.id === 'ground') spawnGroundCrack(hitPoint, 9.0);
+          if (directProp) destroyProp(directProp);
+          damagePropsInRadius(hitPoint, 9.5);
+          if (target) applyDamage(target, 45, hitPoint, 7.0);
+          Object.values(destructibles).forEach((other) => {
+            if ((!target || other.id !== target.id) && !other.destroyed && other.countInProgress && other.center.distanceTo(hitPoint) < 20) {
+              applyDamage(other, 20, other.center.clone(), 5.0);
+            }
+          });
+        }
+      });
+    }
+
+    function fireOrbitalLaser(target, hitPoint, directProp) {
+      SoundFX.playLaser();
+      screenShakeIntensity = Math.max(screenShakeIntensity, 1.2);
+      const boltGroup = new THREE.Group();
+      const top = hitPoint.clone().add(new THREE.Vector3(0, 46, 0));
+      const points = [top];
+      for (let i = 1; i < 10; i++) {
+        const t = i / 10;
+        points.push(new THREE.Vector3(
+          THREE.MathUtils.lerp(top.x, hitPoint.x, t) + (Math.random() - 0.5) * 5.5,
+          THREE.MathUtils.lerp(top.y, hitPoint.y, t),
+          THREE.MathUtils.lerp(top.z, hitPoint.z, t) + (Math.random() - 0.5) * 4.5
+        ));
+      }
+      points.push(hitPoint.clone());
+      const curve = new THREE.CatmullRomCurve3(points);
+      const glow = new THREE.Mesh(new THREE.TubeGeometry(curve, 44, 0.58, 7, false), new THREE.MeshBasicMaterial({ color: 0x9333ea, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
+      const arc = new THREE.Mesh(new THREE.TubeGeometry(curve, 44, 0.25, 7, false), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false }));
+      const core = new THREE.Mesh(new THREE.TubeGeometry(curve, 44, 0.1, 6, false), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }));
+      boltGroup.add(glow, arc, core);
+
+      for (let i = 2; i < 9; i += 2) {
+        const a = points[i];
+        const b = a.clone().add(new THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 3), -2 - Math.random() * 4, (Math.random() - 0.5) * 3));
+        const bCurve = new THREE.CatmullRomCurve3([a, a.clone().lerp(b, 0.5), b]);
+        boltGroup.add(new THREE.Mesh(new THREE.TubeGeometry(bCurve, 8, 0.14, 5, false), new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })));
+      }
+      scene.add(boltGroup);
+      activeEffects.push({
+        mesh: boltGroup,
+        life: 0.45,
+        maxLife: 0.45,
+        update(dt, ratio) {
+          boltGroup.visible = ratio > 0.12 && Math.random() > 0.08;
+          boltGroup.children.forEach((p) => { if (p.material) p.material.opacity = ratio; });
+        }
+      });
+
+      spawnShockwave(hitPoint, 0x22d3ee, 15);
+      spawnDebris(hitPoint, 22, [0x22d3ee, 0xe879f9, 0x94a3b8, 0x334155]);
+      if (hitPoint.y <= 3.8 || !target || target.id === 'ground') spawnGroundCrack(hitPoint, 6.2);
+      if (directProp) destroyProp(directProp);
+      damagePropsInRadius(hitPoint, 6.5);
+      if (target) applyDamage(target, 38, hitPoint, 4.8);
+    }
+
+    function dropBomb(target, hitPoint, directProp) {
+      const bomb = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.75, 14, 10), new THREE.MeshStandardMaterial({ color: 0x222831, metalness: 0.55, roughness: 0.35 }));
+      body.scale.set(0.78, 1.35, 0.78);
+      bomb.add(body);
+      const finMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 });
+      for (let i = 0; i < 4; i++) {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.75, 0.45), finMat);
+        fin.position.y = 0.68;
+        fin.rotation.y = (i * Math.PI) / 2;
+        bomb.add(fin);
+      }
+      const startPos = hitPoint.clone().add(new THREE.Vector3(-3, 28, -2));
+      bomb.position.copy(startPos);
+      scene.add(bomb);
+
+      activeProjectiles.push({
+        mesh: bomb,
+        start: startPos,
+        end: hitPoint.clone(),
+        progress: 0,
+        speed: 2.0,
+        onImpact: () => {
+          SoundFX.playExplosion(1.15);
+          screenShakeIntensity = Math.max(screenShakeIntensity, 1.2);
+          spawnShockwave(hitPoint, 0xffa31a, 17);
+          spawnDebris(hitPoint, 26, [0x64748b, 0x334155, 0xf97316, 0x93c5fd]);
+          if (hitPoint.y <= 3.8 || !target || target.id === 'ground') spawnGroundCrack(hitPoint, 7.6);
+          if (directProp) destroyProp(directProp);
+          damagePropsInRadius(hitPoint, 7.5);
+          if (target) applyDamage(target, 40, hitPoint, 6.0);
+        }
+      });
+    }
+
+    function triggerEarthquake() {
+      SoundFX.playQuake();
+      screenShakeIntensity = 2.0;
+
+      for (let i = 0; i < 6; i++) {
+        spawnGroundCrack(new THREE.Vector3(-48 + Math.random() * 100, 0.2, -22 + Math.random() * 40), 6.5 + Math.random() * 4.5);
+      }
+      destructibleProps.forEach((prop) => {
+        if (!prop.destroyed && Math.random() < 0.45) destroyProp(prop);
+      });
+
+      Object.values(destructibles).forEach((d) => {
+        if (!d.destroyed && d.countInProgress) {
+          const pt = d.center.clone().add(new THREE.Vector3(0, 4, 0));
+          spawnDebris(pt, 12, [0x64748b, 0x475569, 0x94a3b8]);
+          if (d.cells && d.cells.size > 0) {
+            const unbroken = Array.from(d.cells.values()).filter((c) => !c.broken);
+            const toBreak = Math.max(1, Math.ceil(d.cells.size * 0.36));
+            for (let i = 0; i < Math.min(toBreak, unbroken.length); i++) {
+              const cell = unbroken[Math.floor(Math.random() * unbroken.length)];
+              if (!cell.broken) {
+                d.hp = Math.max(0, d.hp - cell.hp);
+                breakCellParts(cell, pt);
+              }
+            }
+            if (d.hp / d.maxHp <= 0.4) collapseTarget(d, pt);
+            updateTargetHpUI(d);
+          } else {
+            applyDamage(d, Math.ceil(d.maxHp * 0.42), pt, 4.0);
+          }
+        }
+      });
+      bumpCombo();
+      updateDestructionHUD();
+    }
+
+    function breakCellParts(cell, impactPoint) {
+      cell.broken = true;
+      cell.hp = 0;
+      const allParts = [...cell.parts, ...(cell.structureParts || [])];
+      allParts.forEach((part) => {
+        if (!part.visible) return;
+        part.updateWorldMatrix(true, false);
+        const pos = part.getWorldPosition(new THREE.Vector3());
+        part.visible = false;
+        if (debrisParticles.length < 220) {
+          const shard = part.clone();
+          shard.position.copy(pos);
+          shard.userData = {};
+          scene.add(shard);
+          const dir = pos.clone().sub(impactPoint).normalize();
+          debrisParticles.push({
+            mesh: shard,
+            vel: dir.multiplyScalar(5 + Math.random() * 7).add(new THREE.Vector3((Math.random() - 0.5) * 6, 4 + Math.random() * 9, (Math.random() - 0.5) * 6)),
+            rotVel: new THREE.Vector3(Math.random() * 8, Math.random() * 8, Math.random() * 8),
+            life: 1.2 + Math.random() * 0.4
+          });
+        }
+      });
+    }
+
+    function collapseTarget(target, impactPoint) {
+      if (target.destroyed) return;
+      target.destroyed = true;
+      target.hp = 0;
+      target.group.visible = false;
+
+      const box = new THREE.Box3().setFromObject(target.group);
+      const size = box.getSize(new THREE.Vector3());
+      const count = target.countInProgress ? 36 : 16;
+      const srcMats = target.meshes.map((m) => m.material).filter(Boolean);
+
+      for (let i = 0; i < count; i++) {
+        if (debrisParticles.length > 260) scene.remove(debrisParticles.shift().mesh);
+        const sx = Math.max(0.4, size.x / 7) * (0.4 + Math.random() * 0.7);
+        const sy = Math.max(0.4, size.y / 5) * (0.4 + Math.random() * 0.7);
+        const sz = Math.max(0.4, size.z / 4) * (0.4 + Math.random() * 0.7);
+        const src = srcMats[Math.floor(Math.random() * srcMats.length)];
+        const mat = new THREE.MeshStandardMaterial({
+          color: src && src.color ? src.color.clone().multiplyScalar(0.75 + Math.random() * 0.35) : new THREE.Color(0x64748b),
+          roughness: 0.85
+        });
+        const chunk = new THREE.Mesh(sharedBoxGeo, mat);
+        chunk.scale.set(sx, sy, sz);
+        chunk.position.set(
+          box.min.x + Math.random() * Math.max(1, size.x),
+          Math.max(0.8, box.min.y + Math.random() * Math.max(1, size.y)),
+          box.min.z + Math.random() * Math.max(1, size.z)
+        );
+        scene.add(chunk);
+        const outward = chunk.position.clone().sub(impactPoint).normalize();
+        debrisParticles.push({
+          mesh: chunk,
+          vel: outward.multiplyScalar(5 + Math.random() * 10).add(new THREE.Vector3((Math.random() - 0.5) * 6, 6 + Math.random() * 11, (Math.random() - 0.5) * 6)),
+          rotVel: new THREE.Vector3(Math.random() * 8, Math.random() * 8, Math.random() * 8),
+          life: 2.2 + Math.random() * 1.2
+        });
+      }
+
+      SoundFX.playExplosion(1.4);
+      screenShakeIntensity = Math.max(screenShakeIntensity, 1.7);
+      spawnShockwave(impactPoint, 0xff6a00, 22);
+      updateTargetHpUI(target);
+      updateDestructionHUD();
+    }
+
+    function applyDamage(target, amount, hitPoint, splashRadius = 6.0) {
+      if (!target || target.destroyed) return;
+
+      if (target.cells && target.cells.size > 0) {
+        const localHit = target.group.worldToLocal(hitPoint.clone());
+        let hitAny = false;
+        target.cells.forEach((cell) => {
+          if (cell.broken) return;
+          const dist = cell.center.distanceTo(localHit);
+          if (dist <= splashRadius) {
+            hitAny = true;
+            const dmg = amount * Math.max(0.45, 1 - dist / (splashRadius * 1.25));
+            const applied = Math.min(cell.hp, dmg);
+            cell.hp = Math.max(0, cell.hp - applied);
+            target.hp = Math.max(0, target.hp - applied);
+            if (cell.hp <= 0) breakCellParts(cell, hitPoint);
+          }
+        });
+        if (!hitAny) {
+          // 가장 가까운 셀 1개 타격
+          let best = null, bestD = Infinity;
+          target.cells.forEach((cell) => {
+            if (!cell.broken) {
+              const d = cell.center.distanceTo(localHit);
+              if (d < bestD) { bestD = d; best = cell; }
+            }
+          });
+          if (best) {
+            const applied = Math.min(best.hp, amount);
+            best.hp -= applied;
+            target.hp = Math.max(0, target.hp - applied);
+            if (best.hp <= 0) breakCellParts(best, hitPoint);
+          }
+        }
+        // 잔여 HP 40% 이하 시 자동 통째 붕괴
+        if (target.countInProgress && target.hp / target.maxHp <= 0.4) {
+          collapseTarget(target, hitPoint);
+        }
+      } else {
+        target.hp = Math.max(0, target.hp - amount);
+        if (target.hp <= 0) collapseTarget(target, hitPoint);
+      }
+
+      bumpCombo();
+      updateTargetHpUI(target);
+      updateDestructionHUD();
+    }
+
+    function spawnShockwave(pos, colorHex, maxScale) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.6, 1.3, 24),
+        new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pos.x, Math.max(0.4, pos.y * 0.4), pos.z);
+      scene.add(ring);
+      activeEffects.push({
+        mesh: ring,
+        life: 0.42,
+        maxLife: 0.42,
+        update(dt, ratio) {
+          const s = 1 + (1 - ratio) * maxScale;
+          ring.scale.set(s, s, 1);
+          ring.material.opacity = ratio * 0.85;
+        }
+      });
+    }
+
+    function spawnDebris(origin, count, colorList) {
+      for (let i = 0; i < count; i++) {
+        if (debrisParticles.length > 260) scene.remove(debrisParticles.shift().mesh);
+        const size = 0.4 + Math.random() * 0.85;
+        const mat = new THREE.MeshStandardMaterial({ color: colorList[Math.floor(Math.random() * colorList.length)], roughness: 0.75 });
+        const mesh = new THREE.Mesh(sharedBoxGeo, mat);
+        mesh.scale.set(size, size * 0.8, size);
+        mesh.position.copy(origin).add(new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 2.5, (Math.random() - 0.5) * 3));
+        scene.add(mesh);
+        debrisParticles.push({
+          mesh,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 18, 7 + Math.random() * 14, (Math.random() - 0.5) * 18),
+          rotVel: new THREE.Vector3(Math.random() * 8, Math.random() * 8, Math.random() * 8),
+          life: 0.75 + Math.random() * 0.45
+        });
+      }
+    }
+
+    function spawnSmokeOrFire(origin, isFire) {
+      if (smokeParticles.length > 80) return;
+      const mat = new THREE.MeshBasicMaterial({
+        color: isFire ? (Math.random() > 0.5 ? 0xf97316 : 0xfacc15) : 0x334155,
+        transparent: true,
+        opacity: isFire ? 0.85 : 0.48
+      });
+      const mesh = new THREE.Mesh(sharedSphereGeo, mat);
+      mesh.scale.setScalar(isFire ? 0.55 : 0.9);
+      mesh.position.copy(origin).add(new THREE.Vector3((Math.random() - 0.5) * 4, 0.8 + Math.random(), (Math.random() - 0.5) * 4));
+      scene.add(mesh);
+      smokeParticles.push({ mesh, velY: isFire ? 4.0 : 2.3, life: isFire ? 0.5 : 1.3, maxLife: isFire ? 0.5 : 1.3, isFire });
+    }
+
+    function updateTargetHpUI(target) {
+      if (!target.countInProgress) return;
+      const fill = target.hpEl.querySelector('.hp-fill');
+      const barWrap = target.hpEl.querySelector('.hp-bar-wrap');
+      const badge = target.hpEl.querySelector('.hp-badge');
+      const pct = Math.max(0, (target.hp / target.maxHp) * 100);
+      if (target.destroyed) {
+        barWrap.classList.add('hidden');
+        badge.classList.remove('hidden');
+      } else {
+        barWrap.classList.remove('hidden');
+        badge.classList.add('hidden');
+        fill.style.width = `${pct}%`;
+        fill.className = `hp-fill h-full transition-all duration-150 ${pct > 50 ? 'bg-emerald-400' : pct > 25 ? 'bg-amber-400' : 'bg-rose-500'}`;
+      }
+    }
+
+    function updateDestructionHUD() {
+      let totalMax = 0, totalLost = 0;
+      Object.values(destructibles).forEach((d) => {
+        if (!d.countInProgress) return;
+        totalMax += d.maxHp;
+        totalLost += (d.maxHp - d.hp);
+      });
+      const pct = totalMax > 0 ? Math.round((totalLost / totalMax) * 100) : 0;
+      document.getElementById('destruction-percent').textContent = `${pct}%`;
+      document.getElementById('destruction-bar').style.width = `${pct}%`;
+      if (pct >= 100 && !victoryShown) {
+        victoryShown = true;
+        setTimeout(() => document.getElementById('victory-overlay').classList.remove('hidden'), 500);
+      }
+    }
+
+    function restoreCampus() {
+      comboCount = 0;
+      victoryShown = false;
+      document.getElementById('combo-count').textContent = '0';
+      document.getElementById('victory-overlay').classList.add('hidden');
+
+      Object.values(destructibles).forEach((d) => {
+        d.hp = d.maxHp;
+        d.destroyed = false;
+        d.group.visible = true;
+        d.group.position.copy(d.basePos);
+        d.group.rotation.copy(d.baseRot);
+        d.hpEl.classList.add('hidden');
+        if (d.cells) {
+          d.cells.forEach((cell) => {
+            cell.hp = cell.maxHp;
+            cell.broken = false;
+            cell.structureHp = d.structureHpPerCell;
+            cell.structureBroken = false;
+          });
+        }
+        d.meshes.forEach((m) => { m.visible = true; });
+        updateTargetHpUI(d);
+      });
+
+      while (debrisParticles.length > 0) scene.remove(debrisParticles.pop().mesh);
+      while (smokeParticles.length > 0) scene.remove(smokeParticles.pop().mesh);
+      while (activeProjectiles.length > 0) scene.remove(activeProjectiles.pop().mesh);
+      while (activeEffects.length > 0) scene.remove(activeEffects.pop().mesh);
+      while (groundCracks.length > 0) {
+        const c = groundCracks.pop();
+        scene.remove(c);
+        c.geometry.dispose();
+        c.material.dispose();
+      }
+      destructibleProps.forEach((p) => {
+        p.destroyed = false;
+        p.group.visible = true;
+      });
+      screenShakeIntensity = 0;
+      updateDestructionHUD();
+    }
+
+    /**
+     * =========================================================================
+     * UI 및 모드 전환
+     * =========================================================================
+     */
+    function setMode(mode) {
+      currentMode = mode;
+      if (attackAimRing) attackAimRing.visible = mode === 'smash';
+      const btnTour = document.getElementById('mode-tour');
+      const btnSmash = document.getElementById('mode-smash');
+      const smashHud = document.getElementById('smash-hud');
+      const tourNav = document.getElementById('tour-nav');
+      const smashNav = document.getElementById('smash-nav');
+      const btnSound = document.getElementById('btn-sound');
+
+      if (mode === 'smash') {
+        closePanel('all');
+        btnSmash.className = 'px-3 sm:px-4 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all bg-gradient-to-r from-orange-500 to-rose-600 text-white shadow-sm';
+        btnTour.className = 'px-3 sm:px-4 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all text-white/80 hover:text-white';
+        smashHud.classList.remove('hidden');
+        tourNav.classList.add('hidden');
+        smashNav.classList.remove('hidden');
+        btnSound.classList.remove('hidden');
+      } else {
+        btnTour.className = 'px-3 sm:px-4 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all bg-white text-blue-900 shadow-sm';
+        btnSmash.className = 'px-3 sm:px-4 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all text-white/80 hover:text-white';
+        smashHud.classList.add('hidden');
+        tourNav.classList.remove('hidden');
+        smashNav.classList.add('hidden');
+        btnSound.classList.add('hidden');
+        document.getElementById('victory-overlay').classList.add('hidden');
+      }
+    }
+
+    function buildUI() {
+      const quickNav = document.getElementById('quick-nav');
+      const labelsContainer = document.getElementById('labels-container');
+
+      const btnAll = createNavButton('all', '🗺️', '전체', true);
+      btnAll.addEventListener('click', () => moveCameraPreset('all'));
+      quickNav.appendChild(btnAll);
+
+      const btnMap = createNavButton('map', '🛰️', '지도 시점(위에서)', false);
+      btnMap.addEventListener('click', () => moveCameraPreset('map'));
+      quickNav.appendChild(btnMap);
+
+      ['parking', 'main', 'engineering', 'health'].forEach((key) => {
+        const item = CAMPUS_DATA[key];
+        const btn = createNavButton(item.id, item.emoji, item.shortName, false);
+        btn.addEventListener('click', () => selectZone(item.id));
+        quickNav.appendChild(btn);
+
+        const label = document.createElement('div');
+        label.className = 'floating-label flex items-center gap-1.5 bg-white/92 hover:bg-white backdrop-blur-md px-3 py-1 rounded-full shadow-md border border-slate-200/90 text-xs font-extrabold text-slate-800';
+        label.innerHTML = `<span class="text-sm">${item.emoji}</span><span>${item.shortName}</span>`;
+        label.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (currentMode === 'tour') selectZone(item.id);
+          else if (destructibles[item.id]) triggerWeaponOnTarget(item.id, destructibles[item.id].center.clone().add(new THREE.Vector3(0, 5, 0)));
+        });
+        labelsContainer.appendChild(label);
+        labelElements[item.id] = label;
+      });
+
+      CONTEXT_LABELS.forEach((ctxItem) => {
+        const el = document.createElement('div');
+        el.className = 'context-label px-2 py-0.5 rounded-full bg-slate-800/55 backdrop-blur-sm text-[10px] font-bold text-white/95 shadow-sm';
+        el.textContent = ctxItem.text;
+        labelsContainer.appendChild(el);
+        contextLabelElements.push({ el, pos: ctxItem.pos });
+      });
+    }
+
+    function createNavButton(id, emoji, text, isActive) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.id = id;
+      btn.className = isActive
+        ? 'quick-btn flex-shrink-0 flex items-center gap-1.5 bg-blue-900 text-white px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold shadow-sm transition active:scale-95'
+        : 'quick-btn flex-shrink-0 flex items-center gap-1.5 bg-white/90 hover:bg-white text-slate-700 px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold border border-slate-200/80 transition active:scale-95';
+      btn.innerHTML = `<span>${emoji}</span><span>${text}</span>`;
+      return btn;
+    }
+
+    function moveCameraPreset(presetKey) {
+      closePanel(presetKey);
+      targetCamPos.set(...CAMERA_PRESETS[presetKey].pos);
+      targetLookAt.set(...CAMERA_PRESETS[presetKey].lookAt);
+      isCameraAnimating = true;
+    }
+
+    function selectZone(id) {
+      const data = CAMPUS_DATA[id];
+      if (!data) return;
+      selectedId = id;
+      targetCamPos.set(...data.cameraPos);
+      targetLookAt.set(...data.lookAt);
+      isCameraAnimating = true;
+      if (selectionRing && data.ringPos) {
+        selectionRing.position.set(...data.ringPos);
+        selectionRing.visible = true;
+      }
+      updateQuickNavStyle(id);
+      renderInfoPanel(data);
+
+      const panel = document.getElementById('info-panel');
+      panel.classList.remove('translate-y-full', 'md:translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+      panel.classList.add('translate-y-0', 'md:translate-x-0', 'opacity-100', 'pointer-events-auto');
+      if (window.innerWidth < 768) document.getElementById('tour-nav').classList.add('opacity-0', 'pointer-events-none');
+    }
+
+    function closePanel(activeNavId = 'all') {
+      selectedId = null;
+      if (selectionRing) selectionRing.visible = false;
+      updateQuickNavStyle(activeNavId);
+      const panel = document.getElementById('info-panel');
+      panel.classList.add('translate-y-full', 'md:translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+      panel.classList.remove('translate-y-0', 'md:translate-x-0', 'opacity-100', 'pointer-events-auto');
+      document.getElementById('tour-nav').classList.remove('opacity-0', 'pointer-events-none');
+    }
+
+    function updateQuickNavStyle(activeId) {
+      document.querySelectorAll('.quick-btn').forEach((btn) => {
+        const isActive = btn.dataset.id === activeId;
+        btn.classList.toggle('bg-blue-900', isActive);
+        btn.classList.toggle('text-white', isActive);
+        btn.classList.toggle('bg-white/90', !isActive);
+        btn.classList.toggle('text-slate-700', !isActive);
+      });
+    }
+
+    function renderInfoPanel(data) {
+      const badgeEl = document.getElementById('panel-badge');
+      badgeEl.textContent = data.badge;
+      badgeEl.className = `inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${data.badgeColor}`;
+      document.getElementById('panel-walk').textContent = `🚶 ${data.walkTime}`;
+      document.getElementById('panel-title').textContent = `${data.emoji} ${data.name}`;
+      document.getElementById('panel-desc').textContent = data.summary;
+
+      document.getElementById('panel-landmarks').innerHTML = data.landmarks.map((lm) => `
+        <span class="flex-shrink-0 inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-blue-200/80 text-[11px] font-bold text-blue-900 shadow-sm">${lm}</span>
+      `).join('');
+
+      const tabsEl = document.getElementById('floor-tabs');
+      tabsEl.innerHTML = '';
+      data.floors.forEach((floor, index) => {
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.textContent = floor.label;
+        tab.className = index === 0
+          ? 'flex-shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-blue-900 text-white shadow-sm transition'
+          : 'flex-shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition';
+        tab.addEventListener('click', () => {
+          Array.from(tabsEl.children).forEach((btn, idx) => {
+            btn.className = idx === index
+              ? 'flex-shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-blue-900 text-white shadow-sm transition'
+              : 'flex-shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition';
+          });
+          renderFloorDetail(floor);
+        });
+        tabsEl.appendChild(tab);
+      });
+      renderFloorDetail(data.floors[0]);
+    }
+
+    function renderFloorDetail(floor) {
+      document.getElementById('floor-content').innerHTML = `
+        <div>
+          <h3 class="text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-2.5">📍 ${floor.label} 주요 시설 안내</h3>
+          <ul class="space-y-2">
+            ${floor.facilities.map((fac) => `
+              <li class="flex items-center gap-2.5 bg-slate-50 rounded-2xl px-3.5 py-2.5 border border-slate-100 shadow-sm">
+                <span class="w-2 h-2 rounded-full bg-blue-600 flex-shrink-0"></span>
+                <span class="text-xs sm:text-sm font-bold text-slate-800">${fac}</span>
+              </li>
+            `).join('')}
+          </ul>
+        </div>
+      `;
+    }
+
+    function toggleTheme() {
+      isSunset = !isSunset;
+      document.getElementById('theme-icon').textContent = isSunset ? '🌇' : '☀️';
+      document.getElementById('theme-text').textContent = isSunset ? '노을 모드' : '낮 모드';
+      scene.background.setHex(isSunset ? 0xfdba74 : 0xcde5fc);
+      scene.fog.color.setHex(isSunset ? 0xfdba74 : 0xcde5fc);
+      dirLight.color.setHex(isSunset ? 0xffedd5 : 0xfffbeb);
+      dirLight.intensity = isSunset ? 1.1 : 0.95;
+      dirLight.position.set(isSunset ? -55 : 45, isSunset ? 28 : 75, isSunset ? -35 : -50);
+      streetLampBulbs.forEach((m) => (m.emissiveIntensity = isSunset ? 1.6 : 0.15));
+    }
+
+    function bindEvents() {
+      const dom = renderer.domElement;
+
+      dom.addEventListener('pointerdown', (e) => {
+        pointerDownPos.x = e.clientX;
+        pointerDownPos.y = e.clientY;
+      });
+
+      dom.addEventListener('pointermove', (e) => {
+        if (!attackAimRing || currentMode !== 'smash') return;
+        pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const targets = Object.values(destructibles).filter((d) => !d.destroyed).map((d) => d.group);
+        const hits = raycaster.intersectObjects(targets, true);
+        let point = null, normal = new THREE.Vector3(0, 1, 0);
+        if (hits.length) {
+          point = hits[0].point.clone();
+          if (hits[0].face) normal.copy(hits[0].face.normal).applyMatrix3(new THREE.Matrix3().getNormalMatrix(hits[0].object.matrixWorld)).normalize();
+        } else {
+          point = raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+        }
+        attackAimRing.visible = !!point;
+        if (point) {
+          attackAimRing.position.copy(point).addScaledVector(normal, 0.08);
+          attackAimRing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+          attackAimRing.scale.setScalar((weaponRadii[currentWeapon] || 6.0) * 0.4);
+          attackAimRing.material.color.setHex(currentWeapon === 'laser' ? 0x67e8f9 : currentWeapon === 'bomb' ? 0xff5b35 : 0xffb21a);
+        }
+      });
+
+      dom.addEventListener('pointerleave', () => { if (attackAimRing) attackAimRing.visible = false; });
+
+      dom.addEventListener('pointerup', (e) => {
+        if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 8) return;
+        pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+
+        if (currentMode === 'tour') {
+          const targets = Object.values(tourZones).map((z) => z.group);
+          const intersects = raycaster.intersectObjects(targets, true);
+          if (intersects.length > 0 && intersects[0].object.userData.tourId) {
+            selectZone(intersects[0].object.userData.tourId);
+          }
+        } else {
+          const bldgTargets = Object.values(destructibles).filter((d) => !d.destroyed).map((d) => d.group);
+          const propTargets = destructibleProps.filter((p) => !p.destroyed).map((p) => p.group);
+          const intersects = raycaster.intersectObjects([...bldgTargets, ...propTargets], true);
+          const hit = intersects.find((item) => item.object.visible && (item.object.userData.smashId || item.object.userData.propIndex !== undefined));
+
+          if (hit) {
+            if (hit.object.userData.propIndex !== undefined) {
+              triggerWeaponOnTarget(null, hit.point, destructibleProps[hit.object.userData.propIndex]);
+            } else {
+              triggerWeaponOnTarget(hit.object.userData.smashId, hit.point, null);
+            }
+          } else {
+            const pt = raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+            if (pt) triggerWeaponOnTarget(null, pt, null);
+          }
+        }
+      });
+
+      document.getElementById('mode-tour').addEventListener('click', () => setMode('tour'));
+      document.getElementById('mode-smash').addEventListener('click', () => setMode('smash'));
+      document.getElementById('btn-theme').addEventListener('click', toggleTheme);
+      document.getElementById('btn-close-panel').addEventListener('click', () => closePanel('all'));
+      document.getElementById('btn-restore').addEventListener('click', restoreCampus);
+      document.getElementById('btn-victory-restore').addEventListener('click', restoreCampus);
+      document.getElementById('btn-victory-close').addEventListener('click', () => document.getElementById('victory-overlay').classList.add('hidden'));
+      document.getElementById('btn-sound').addEventListener('click', () => {
+        SoundFX.muted = !SoundFX.muted;
+        document.getElementById('btn-sound').textContent = SoundFX.muted ? '🔇' : '🔊';
+      });
+
+      document.querySelectorAll('.weapon-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const w = btn.dataset.weapon;
+          if (w === 'quake') { triggerEarthquake(); return; }
+          currentWeapon = w;
+          document.querySelectorAll('.weapon-btn').forEach((b) => {
+            if (b.dataset.weapon === 'quake') return;
+            const active = b.dataset.weapon === w;
+            b.className = active
+              ? 'weapon-btn flex flex-col sm:flex-row items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold transition-all active:scale-95 bg-gradient-to-r from-orange-500 to-rose-600 text-white shadow-lg ring-2 ring-amber-300'
+              : 'weapon-btn flex flex-col sm:flex-row items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold transition-all active:scale-95 bg-white/10 hover:bg-white/20 text-white/90';
+          });
+        });
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    function updateOverlays() {
+      const tempV = new THREE.Vector3();
+      const widthHalf = window.innerWidth / 2;
+      const heightHalf = window.innerHeight / 2;
+
+      Object.values(CAMPUS_DATA).forEach((item) => {
+        const el = labelElements[item.id];
+        if (!el) return;
+        tempV.set(...item.labelPos).project(camera);
+        if (tempV.z > 1) { el.style.opacity = '0'; el.style.pointerEvents = 'none'; return; }
+        el.style.opacity = currentMode === 'smash' ? '0.65' : '1';
+        el.style.pointerEvents = 'auto';
+        el.style.transform = `translate(-50%, -50%) translate(${tempV.x * widthHalf + widthHalf}px, ${-(tempV.y * heightHalf) + heightHalf}px)`;
+      });
+
+      contextLabelElements.forEach(({ el, pos }) => {
+        tempV.set(...pos).project(camera);
+        if (tempV.z > 1) { el.style.opacity = '0'; return; }
+        el.style.opacity = currentMode === 'smash' ? '0.45' : '0.88';
+        el.style.transform = `translate(-50%, -50%) translate(${tempV.x * widthHalf + widthHalf}px, ${-(tempV.y * heightHalf) + heightHalf}px)`;
+      });
+
+      Object.values(destructibles).forEach((d) => {
+        const show = currentMode === 'smash' && d.countInProgress && (d.hp < d.maxHp || d.destroyed);
+        if (!show) { d.hpEl.classList.add('hidden'); return; }
+        tempV.copy(d.hpLabelPos).project(camera);
+        if (tempV.z > 1) { d.hpEl.classList.add('hidden'); return; }
+        d.hpEl.classList.remove('hidden');
+        d.hpEl.style.transform = `translate(-50%, -50%) translate(${tempV.x * widthHalf + widthHalf}px, ${-(tempV.y * heightHalf) + heightHalf}px)`;
+      });
+    }
+
+    let lastFrameTime = performance.now();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+      const time = now * 0.001;
+
+      if (isCameraAnimating) {
+        camera.position.lerp(targetCamPos, 0.08);
+        controls.target.lerp(targetLookAt, 0.08);
+        if (camera.position.distanceTo(targetCamPos) < 0.18 && controls.target.distanceTo(targetLookAt) < 0.18) {
+          isCameraAnimating = false;
+        }
+      }
+
+      if (screenShakeIntensity > 0.02) {
+        camera.position.x += (Math.random() - 0.5) * screenShakeIntensity;
+        camera.position.y += (Math.random() - 0.5) * screenShakeIntensity;
+        screenShakeIntensity *= 0.86;
+      }
+
+      for (let i = activeProjectiles.length - 1; i >= 0; i--) {
+        const p = activeProjectiles[i];
+        p.progress += dt * p.speed;
+        p.mesh.position.lerpVectors(p.start, p.end, Math.min(1, p.progress));
+        p.mesh.rotation.x += dt * 7;
+        p.mesh.rotation.y += dt * 5;
+        if (Math.random() < 0.55) spawnSmokeOrFire(p.mesh.position, true);
+        if (p.progress >= 1) {
+          scene.remove(p.mesh);
+          p.onImpact();
+          activeProjectiles.splice(i, 1);
+        }
+      }
+
+      for (let i = activeEffects.length - 1; i >= 0; i--) {
+        const ef = activeEffects[i];
+        ef.life -= dt;
+        ef.update(dt, Math.max(0, ef.life / ef.maxLife));
+        if (ef.life <= 0) {
+          scene.remove(ef.mesh);
+          activeEffects.splice(i, 1);
+        }
+      }
+
+      for (let i = debrisParticles.length - 1; i >= 0; i--) {
+        const dp = debrisParticles[i];
+        dp.life -= dt;
+        dp.vel.y -= 34 * dt;
+        dp.mesh.position.addScaledVector(dp.vel, dt);
+        dp.mesh.rotation.x += dp.rotVel.x * dt;
+        dp.mesh.rotation.y += dp.rotVel.y * dt;
+        if (dp.mesh.position.y < 0.35) {
+          dp.mesh.position.y = 0.35;
+          dp.vel.y *= -0.42;
+          dp.vel.x *= 0.72;
+          dp.vel.z *= 0.72;
+        }
+        if (dp.life <= 0) {
+          scene.remove(dp.mesh);
+          debrisParticles.splice(i, 1);
+        }
+      }
+
+      for (let i = smokeParticles.length - 1; i >= 0; i--) {
+        const sp = smokeParticles[i];
+        sp.life -= dt;
+        sp.mesh.position.y += sp.velY * dt;
+        sp.mesh.scale.multiplyScalar(1 + dt * 0.6);
+        sp.mesh.material.opacity = Math.max(0, (sp.life / sp.maxLife) * (sp.isFire ? 0.85 : 0.45));
+        if (sp.life <= 0) {
+          scene.remove(sp.mesh);
+          smokeParticles.splice(i, 1);
+        }
+      }
+
+      Object.values(destructibles).forEach((d) => {
+        if (d.destroyed && d.countInProgress && Math.random() < 0.06) {
+          spawnSmokeOrFire(d.center, Math.random() < 0.35);
+        }
+      });
+
+      if (selectionRing && selectionRing.visible) {
+        const s = 1 + Math.sin(time * 3.5) * 0.04;
+        selectionRing.scale.set(s, s, 1);
+      }
+
+      if (schoolBusGroup && destructibles.bus && !destructibles.bus.destroyed) {
+        schoolBusGroup.position.y = 0.18 + Math.sin(time * 5.5) * 0.015;
+      }
+
+      controls.update();
+      updateOverlays();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('load', init);
+    if (document.readyState === 'complete') init();
+  </script>
+</body>
+</html>
